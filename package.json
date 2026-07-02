@@ -1,0 +1,33 @@
+{
+  "name": "@greenflags/client",
+  "version": "0.1.2",
+  "description": "Framework-agnostic JavaScript/TypeScript SDK for consuming GreenFlags feature flags. Zero runtime dependencies, ESM-only, billing-safe snapshot + cache.",
+  "keywords": [
+    "feature-flags",
+    "greenflags",
+    "sdk"
+  ],
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "import": "./dist/index.js",
+      "types": "./dist/index.d.ts"
+    }
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "npm run typecheck && npm run build && npm test"
+  },
+  "devDependencies": {
+    "typescript": "^5.4.0",
+    "vitest": "^2.0.0"
+  }
+}
