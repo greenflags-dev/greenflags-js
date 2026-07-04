@@ -92,3 +92,149 @@ describe('createClient', () => {
     vi.useRealTimers();
   });
 });
+
+describe('createClient geofence evaluation', () => {
+  // New York City. Geofenced flags below use a 500m radius centered here.
+  const center = { latitude: 40.7128, longitude: -74.006 };
+  // ~50m away — clearly inside a 500m radius.
+  const inside = { latitude: 40.71325, longitude: -74.006 };
+  // ~4.1km away — clearly outside a 500m radius.
+  const outside = { latitude: 40.7128, longitude: -74.055 };
+
+  const geofencedFlags: Flag[] = [
+    { key: 'geo-bool', type: 'boolean', value: true, geofence: { ...center, radiusMeters: 500 } },
+    { key: 'geo-string', type: 'string', value: 'on', geofence: { ...center, radiusMeters: 500 } },
+    { key: 'geo-number', type: 'number', value: 42, geofence: { ...center, radiusMeters: 500 } },
+    {
+      key: 'geo-json',
+      type: 'json',
+      value: { enabled: true },
+      geofence: { ...center, radiusMeters: 500 },
+    },
+    { key: 'plain-bool', type: 'boolean', value: true },
+  ];
+
+  function makeGeofenceFetch(): typeof globalThis.fetch {
+    return async () => makeResponse(200, { success: true, data: { flags: geofencedFlags } });
+  }
+
+  it('no coordinates supplied: geofenced flag returns its normal value (fail-open passthrough)', async () => {
+    const client = createClient({ ...baseOptions, fetch: makeGeofenceFetch() });
+    await client.refresh();
+    expect(client.getFlag('geo-bool')).toBe(true);
+    expect(client.getFlag('geo-string')).toBe('on');
+  });
+
+  it('coordinates set, flag has no geofence: normal value (passthrough)', async () => {
+    const client = createClient({
+      ...baseOptions,
+      fetch: makeGeofenceFetch(),
+      coordinates: outside,
+    });
+    await client.refresh();
+    expect(client.getFlag('plain-bool')).toBe(true);
+  });
+
+  it('inside radius: geofenced boolean returns normal true', async () => {
+    const client = createClient({
+      ...baseOptions,
+      fetch: makeGeofenceFetch(),
+      coordinates: inside,
+    });
+    await client.refresh();
+    expect(client.getFlag('geo-bool')).toBe(true);
+  });
+
+  it('outside radius: off value per flag type (boolean->false, others->null)', async () => {
+    const client = createClient({
+      ...baseOptions,
+      fetch: makeGeofenceFetch(),
+      coordinates: outside,
+    });
+    await client.refresh();
+    expect(client.getFlag('geo-bool')).toBe(false);
+    expect(client.getFlag('geo-string')).toBe(null);
+    expect(client.getFlag('geo-number')).toBe(null);
+    expect(client.getFlag('geo-json')).toBe(null);
+  });
+
+  it('boundary rule: distance <= radiusMeters counts as inside', async () => {
+    // ~50m from center; radius 500m => clearly inside.
+    const clientInside = createClient({
+      ...baseOptions,
+      fetch: makeGeofenceFetch(),
+      coordinates: inside,
+    });
+    await clientInside.refresh();
+    expect(clientInside.getFlag('geo-bool')).toBe(true);
+
+    // ~4.1km from center; radius 500m => clearly outside.
+    const clientOutside = createClient({
+      ...baseOptions,
+      fetch: makeGeofenceFetch(),
+      coordinates: outside,
+    });
+    await clientOutside.refresh();
+    expect(clientOutside.getFlag('geo-bool')).toBe(false);
+  });
+
+  it('setCoordinates runtime switch: same cached snapshot flips without a refresh', async () => {
+    const client = createClient({ ...baseOptions, fetch: makeGeofenceFetch() });
+    await client.refresh();
+
+    // No coordinates yet -> normal value.
+    expect(client.getFlag('geo-bool')).toBe(true);
+
+    client.setCoordinates(outside);
+    expect(client.getFlag('geo-bool')).toBe(false);
+
+    client.setCoordinates(inside);
+    expect(client.getFlag('geo-bool')).toBe(true);
+
+    client.setCoordinates(null);
+    expect(client.getFlag('geo-bool')).toBe(true);
+  });
+
+  it('subscribe delivers the evaluated snapshot, same as getSnapshot', async () => {
+    const client = createClient({
+      ...baseOptions,
+      fetch: makeGeofenceFetch(),
+      coordinates: outside,
+    });
+    const received: Record<string, Flag>[] = [];
+    client.subscribe((snap) => received.push(snap));
+    await client.refresh();
+
+    expect(received).toHaveLength(1);
+    expect(received[0]['geo-bool'].value).toBe(false);
+    expect(received[0]['geo-string'].value).toBe(null);
+    expect(received[0]['plain-bool'].value).toBe(true);
+
+    // Cache stays raw: dropping coordinates restores the normal value.
+    client.setCoordinates(null);
+    expect(client.getFlag('geo-bool')).toBe(true);
+  });
+
+  it('getAllFlags / getSnapshot reflect evaluated values without mutating the cache', async () => {
+    const client = createClient({
+      ...baseOptions,
+      fetch: makeGeofenceFetch(),
+      coordinates: outside,
+    });
+    await client.refresh();
+
+    const all = client.getAllFlags();
+    const geoBool = all.find((f) => f.key === 'geo-bool');
+    const plainBool = all.find((f) => f.key === 'plain-bool');
+    expect(geoBool?.value).toBe(false);
+    expect(plainBool?.value).toBe(true);
+
+    const snap = client.getSnapshot();
+    expect(snap['geo-bool'].value).toBe(false);
+    expect(snap['plain-bool'].value).toBe(true);
+
+    // Cache itself must remain unevaluated (raw stored value untouched).
+    client.setCoordinates(null);
+    expect(client.getFlag('geo-bool')).toBe(true);
+  });
+});

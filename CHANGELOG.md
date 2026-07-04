@@ -2,6 +2,17 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/) (while in `0.x`, a MINOR release may include breaking changes; strict semver applies from `1.0.0` onward).
 
+## [0.2.0] - 2026-07-02
+
+### Added
+- `coordinates?: Coordinates` option in `createClient(...)` and a runtime `setCoordinates(coords: Coordinates | null): void` method — sets or clears the end-user's location for geofence evaluation without a network request.
+- Client-side geofence evaluation: `getFlag`/`getAllFlags`/`getSnapshot` — and the snapshot delivered to `subscribe` listeners — now evaluate a flag's optional `geofence` (`{ latitude, longitude, radiusMeters }`) locally via a hand-written haversine distance calculation. Inside the radius (`distance <= radiusMeters`) returns the flag's normal value; outside returns its off value. No coordinates supplied, or the flag has no geofence, leaves the value unaffected (backward compatible, fail-open by design — see README "Geofence" section).
+- `Coordinates` type, exported from the package root.
+- `Flag.geofence?: { latitude: number; longitude: number; radiusMeters: number }` — mirrors the optional `geofence` field now returned by `GET /v1/flags` for geofenced flags.
+
+### Changed
+- `FlagValue` now includes `null`, in addition to `boolean | string | number | Record<string, unknown>`. `null` is the off-value for a geofenced `string`/`number`/`json` flag when the end-user is outside its radius (a geofenced `boolean` flag's off-value stays `false`). Consumers that exhaustively switch on `FlagValue` should account for the new `null` case.
+
 ## [0.1.2] - 2026-07-02
 
 ### Docs

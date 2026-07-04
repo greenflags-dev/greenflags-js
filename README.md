@@ -4,7 +4,7 @@ Official JavaScript/TypeScript SDK for consuming **GreenFlags feature flags** fr
 
 Framework-agnostic. Zero runtime dependencies. Built to minimize billable requests: one network call fetches the whole environment; every read after that is served from memory.
 
-> **Status:** `0.1.2`, published on npm. Full changelog in [`CHANGELOG.md`](./CHANGELOG.md).
+> **Status:** `0.2.0`, published on npm. Full changelog in [`CHANGELOG.md`](./CHANGELOG.md).
 
 ```sh
 npm install @greenflags/client
@@ -21,6 +21,7 @@ npm install @greenflags/client
 - [Quick Start](#quick-start)
 - [Usage Guide](#usage-guide)
 - [API Reference](#api-reference)
+- [Geofence](#geofence)
 - [Types](#types)
 - [Error Handling](#error-handling)
 - [Billing Model](#billing-model)
@@ -161,6 +162,7 @@ interface GreenFlagsClientOptions {
   url: string;                       // Worker base URL, trailing slash optional (normalized either way)
   apiToken: string;                  // token for the environment you're consuming
   fetch?: typeof globalThis.fetch;   // optional — inject fetch in environments without a global one
+  coordinates?: Coordinates;         // optional — end-user location, enables geofence evaluation (see Geofence)
 }
 ```
 
@@ -169,23 +171,55 @@ interface GreenFlagsClientOptions {
 | Method | Signature | Description |
 |---|---|---|
 | `refresh` | `(): Promise<void>` | 1 request to `GET /v1/flags`. Replaces the snapshot and notifies `subscribe` listeners. Rejects on network/API error. |
-| `getSnapshot` | `(): Record<string, Flag>` | Copy of the current full snapshot, indexed by `key`. |
-| `getAllFlags` | `(): Flag[]` | List of every flag in the current snapshot. |
-| `getFlag` | `<T extends FlagValue>(key: string, defaultValue?: T): FlagValue \| T \| undefined` | Reads a flag from the snapshot. Fail-open: returns `defaultValue` if missing. |
-| `subscribe` | `(fn: (snapshot: Record<string, Flag>) => void): () => void` | Registers a listener, notified on every successful `refresh()`. Returns an unsubscribe function. |
+| `getSnapshot` | `(): Record<string, Flag>` | Copy of the current full snapshot, indexed by `key`, with geofence evaluation applied per flag (see [Geofence](#geofence)). |
+| `getAllFlags` | `(): Flag[]` | List of every flag in the current snapshot, with geofence evaluation applied per flag. |
+| `getFlag` | `<T extends FlagValue>(key: string, defaultValue?: T): FlagValue \| T \| undefined` | Reads a flag from the snapshot, with geofence evaluation applied. Fail-open: returns `defaultValue` if missing. |
+| `subscribe` | `(fn: (snapshot: Record<string, Flag>) => void): () => void` | Registers a listener, notified on every successful `refresh()` with the geofence-evaluated snapshot (same view as `getSnapshot()`). Returns an unsubscribe function. |
 | `startPolling` | `(intervalMs: number): void` | Starts automatic `refresh()` every `intervalMs`. Opt-in — no default. Fail-open (a failed tick doesn't break the next one). |
 | `stop` | `(): void` | Stops polling. The in-memory snapshot is preserved. |
+| `setCoordinates` | `(coords: Coordinates \| null): void` | Sets or clears the end-user's coordinates used for geofence evaluation, without a network request. Affects the next `getFlag`/`getAllFlags`/`getSnapshot` call immediately — no `refresh()` needed. |
+
+## Geofence
+
+Some flags can carry an optional geofence — a `{ latitude, longitude, radiusMeters }` target radius configured in the dashboard. When the SDK has end-user coordinates (via `coordinates` in `createClient` or `setCoordinates`), it evaluates each geofenced flag **locally** — no coordinates are ever sent to the server:
+
+- **Inside the radius** (`distance <= radiusMeters`, on-edge counts as inside): the flag's normal value is returned.
+- **Outside the radius**: the flag returns its off value — `false` for `boolean` flags, `null` for `string` / `number` / `json` flags.
+- **No coordinates supplied, or the flag has no geofence**: the flag's normal value is returned, unaffected — this is the default, fully backward-compatible path.
+
+> **Fail-open, by design:** if you never pass `coordinates`, geofenced flags behave exactly as non-geofenced ones — the geofence is silently ignored, not enforced. This is an explicit, accepted tradeoff: end-user location is never sent to the server (client-side evaluation only), but that also means a geofence is not a security boundary — any caller that omits `coordinates` sees the flag's normal value regardless of location.
+
+```ts
+const client = createClient({
+  url: 'https://your-worker.workers.dev',
+  apiToken: 'your-api-token',
+  coordinates: { latitude: 40.7128, longitude: -74.006 },
+});
+
+await client.refresh();
+client.getFlag('store-promo', false); // evaluated against the geofence, if any
+
+// Coordinates can change at runtime without a refresh:
+client.setCoordinates({ latitude: 51.5074, longitude: -0.1278 });
+client.setCoordinates(null); // back to "ignore geofence" for every flag
+```
 
 ## Types
 
 ```ts
 type FlagType = 'boolean' | 'string' | 'number' | 'json';
-type FlagValue = boolean | string | number | Record<string, unknown>;
+type FlagValue = boolean | string | number | Record<string, unknown> | null; // null: geofenced-off value for non-boolean flags
+
+interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
 
 interface Flag {
   key: string;
   type: FlagType;
   value: FlagValue;
+  geofence?: { latitude: number; longitude: number; radiusMeters: number };
 }
 
 class GreenFlagsError extends Error {

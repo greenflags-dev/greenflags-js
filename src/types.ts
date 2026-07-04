@@ -1,17 +1,24 @@
 export type FlagType = 'boolean' | 'string' | 'number' | 'json';
 
-export type FlagValue = boolean | string | number | Record<string, unknown>;
+export type FlagValue = boolean | string | number | Record<string, unknown> | null;
+
+export interface Coordinates {
+  latitude: number;
+  longitude: number;
+}
 
 export interface Flag {
   key: string;
   type: FlagType;
   value: FlagValue;
+  geofence?: { latitude: number; longitude: number; radiusMeters: number };
 }
 
 export interface GreenFlagsClientOptions {
   url: string;
   apiToken: string;
   fetch?: typeof globalThis.fetch;
+  coordinates?: Coordinates;
 }
 
 export class GreenFlagsError extends Error {
@@ -34,6 +41,7 @@ export interface GreenFlagsClient {
   subscribe(fn: (snapshot: Record<string, Flag>) => void): () => void;
   startPolling(intervalMs: number): void;
   stop(): void;
+  setCoordinates(coords: Coordinates | null): void;
 }
 
 // Internal — not exported

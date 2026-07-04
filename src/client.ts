@@ -1,5 +1,6 @@
-import type { Flag, FlagValue, GreenFlagsClient, GreenFlagsClientOptions } from './types.js';
+import type { Coordinates, Flag, FlagValue, GreenFlagsClient, GreenFlagsClientOptions } from './types.js';
 import { requestFlags } from './transport.js';
+import { haversineMeters } from './geo.js';
 
 export function createClient(options: GreenFlagsClientOptions): GreenFlagsClient {
   const normalizedOptions: GreenFlagsClientOptions = {
@@ -8,14 +9,26 @@ export function createClient(options: GreenFlagsClientOptions): GreenFlagsClient
   };
 
   let snapshot: Record<string, Flag> = {};
+  let coordinates: Coordinates | null = options.coordinates ?? null;
   const listeners = new Set<(snapshot: Record<string, Flag>) => void>();
   let pollingTimer: ReturnType<typeof setInterval> | null = null;
 
   function notify(): void {
-    const copy = { ...snapshot };
+    const copy = getSnapshot();
     for (const fn of listeners) {
       fn(copy);
     }
+  }
+
+  function evaluateFlag(flag: Flag): Flag {
+    if (coordinates === null || flag.geofence == null) {
+      return flag;
+    }
+    const outside = haversineMeters(coordinates, flag.geofence) > flag.geofence.radiusMeters;
+    if (!outside) {
+      return flag;
+    }
+    return { ...flag, value: flag.type === 'boolean' ? false : null };
   }
 
   async function refresh(): Promise<void> {
@@ -25,17 +38,21 @@ export function createClient(options: GreenFlagsClientOptions): GreenFlagsClient
   }
 
   function getSnapshot(): Record<string, Flag> {
-    return { ...snapshot };
+    const evaluated: Record<string, Flag> = {};
+    for (const [key, flag] of Object.entries(snapshot)) {
+      evaluated[key] = evaluateFlag(flag);
+    }
+    return evaluated;
   }
 
   function getAllFlags(): Flag[] {
-    return Object.values(snapshot);
+    return Object.values(snapshot).map(evaluateFlag);
   }
 
   function getFlag<T extends FlagValue>(key: string, defaultValue?: T): FlagValue | T | undefined {
     const flag = snapshot[key];
     if (flag !== undefined) {
-      return flag.value;
+      return evaluateFlag(flag).value;
     }
     return defaultValue;
   }
@@ -61,5 +78,9 @@ export function createClient(options: GreenFlagsClientOptions): GreenFlagsClient
     }, intervalMs);
   }
 
-  return { refresh, getSnapshot, getAllFlags, getFlag, subscribe, startPolling, stop };
+  function setCoordinates(coords: Coordinates | null): void {
+    coordinates = coords;
+  }
+
+  return { refresh, getSnapshot, getAllFlags, getFlag, subscribe, startPolling, stop, setCoordinates };
 }

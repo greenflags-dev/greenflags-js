@@ -1,6 +1,6 @@
 {
   "name": "@greenflags/client",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Framework-agnostic JavaScript/TypeScript SDK for consuming GreenFlags feature flags. Zero runtime dependencies, ESM-only, billing-safe snapshot + cache.",
   "keywords": [
     "feature-flags",
