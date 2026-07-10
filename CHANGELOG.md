@@ -2,6 +2,11 @@
 
 Format based on [Keep a Changelog](https://keepachangelog.com/). Versioning: [SemVer](https://semver.org/) (while in `0.x`, a MINOR release may include breaking changes; strict semver applies from `1.0.0` onward).
 
+## [0.2.1] - 2026-07-09
+
+### Docs
+- Added `homepage` (https://greenflags.dev) to `package.json` so the npm package page links back to the product site. No code or API changes.
+
 ## [0.2.0] - 2026-07-02
 
 ### Added
