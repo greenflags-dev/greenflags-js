@@ -316,7 +316,18 @@ Tests use a mocked `fetch` (no real network, no Worker required) — they cover 
 
 Semver, while in `0.x`: `MINOR` can include API changes (no stability guarantee yet), `PATCH` are fixes with no contract changes. Full convention and release process in `.claude/skills/greenflags-sdk-client/SKILL.md`, and version-by-version detail in [`CHANGELOG.md`](./CHANGELOG.md).
 
-## Roadmap
+## The GreenFlags SDK family
 
-- `@greenflags/react` — hooks (`useFlag`, `useFlags`) built on this core.
-- `@greenflags/vue` — equivalent composable.
+Built on this core:
+
+- [`@greenflags/react`](https://www.npmjs.com/package/@greenflags/react) — hooks (`useFlag`, `useFlags`) and provider.
+- [`@greenflags/vue`](https://www.npmjs.com/package/@greenflags/vue) — Vue 3 plugin and composables.
+
+Same model, other languages:
+
+- [`greenflags` (Dart/Flutter)](https://pub.dev/packages/greenflags) — with offline persistence.
+- [`greenflags` (Python)](https://pypi.org/project/greenflags/) — zero dependencies, thread-safe.
+- [`greenflags-go`](https://github.com/greenflags-dev/greenflags-go) — zero dependencies, concurrency-safe.
+- [`greenflags/greenflags-php`](https://packagist.org/packages/greenflags/greenflags-php) — PHP-FPM-safe snapshot cache.
+
+All open source: [github.com/greenflags-dev](https://github.com/greenflags-dev).
