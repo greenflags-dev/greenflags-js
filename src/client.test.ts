@@ -238,3 +238,141 @@ describe('createClient geofence evaluation', () => {
     expect(client.getFlag('geo-bool')).toBe(true);
   });
 });
+
+describe('createClient rollout evaluation', () => {
+  // Buckets per docs/rollout-hash-spec.md:
+  // roll-flag: alice → 5, bob → 74; roll-str: alice → 42, bob → 69.
+  const rolloutFlags: Flag[] = [
+    { key: 'roll-flag', type: 'boolean', value: true, rollout: { percentage: 50 } },
+    { key: 'roll-str', type: 'string', value: 'on', rollout: { percentage: 50 } },
+    { key: 'plain-flag', type: 'boolean', value: true },
+  ];
+
+  function makeRolloutFetch(): typeof globalThis.fetch {
+    return async () => makeResponse(200, { success: true, data: { flags: rolloutFlags } });
+  }
+
+  it('included user gets the value; excluded user gets false/null', async () => {
+    const included = createClient({ ...baseOptions, fetch: makeRolloutFetch(), user: 'alice' });
+    await included.refresh();
+    expect(included.getFlag('roll-flag')).toBe(true);
+    expect(included.getFlag('roll-str')).toBe('on');
+
+    const excluded = createClient({ ...baseOptions, fetch: makeRolloutFetch(), user: 'bob' });
+    await excluded.refresh();
+    expect(excluded.getFlag('roll-flag')).toBe(false);
+    expect(excluded.getFlag('roll-str')).toBe(null);
+  });
+
+  it('flags without rollout pass through unchanged', async () => {
+    const client = createClient({ ...baseOptions, fetch: makeRolloutFetch(), user: 'bob' });
+    await client.refresh();
+    expect(client.getFlag('plain-flag')).toBe(true);
+  });
+
+  it('setUser switches resolution without a network request', async () => {
+    const client = createClient({ ...baseOptions, fetch: makeRolloutFetch(), user: 'alice' });
+    await client.refresh();
+    expect(client.getFlag('roll-flag')).toBe(true);
+
+    client.setUser('bob');
+    expect(client.getFlag('roll-flag')).toBe(false);
+
+    client.setUser('alice');
+    expect(client.getFlag('roll-flag')).toBe(true);
+  });
+
+  it('anonymous fallback is deterministic within the instance', async () => {
+    const client = createClient({ ...baseOptions, fetch: makeRolloutFetch() });
+    await client.refresh();
+    const first = client.getFlag('roll-flag');
+    for (let i = 0; i < 5; i += 1) {
+      expect(client.getFlag('roll-flag')).toBe(first);
+    }
+  });
+
+  it('geofence outside wins over rollout inclusion (AND chain, geofence first)', async () => {
+    const center = { latitude: 40, longitude: -74 };
+    const outside = { latitude: 41, longitude: -74 };
+    const chained: Flag[] = [
+      {
+        key: 'roll-flag',
+        type: 'boolean',
+        value: true,
+        geofence: { ...center, radiusMeters: 500 },
+        rollout: { percentage: 50 },
+      },
+    ];
+    const client = createClient({
+      ...baseOptions,
+      fetch: async () => makeResponse(200, { success: true, data: { flags: chained } }),
+      coordinates: outside,
+      user: 'alice',
+    });
+    await client.refresh();
+    expect(client.getFlag('roll-flag')).toBe(false);
+
+    client.setCoordinates(center);
+    expect(client.getFlag('roll-flag')).toBe(true);
+  });
+
+  it('subscribe delivers rollout-evaluated snapshots', async () => {
+    const client = createClient({ ...baseOptions, fetch: makeRolloutFetch(), user: 'bob' });
+    const seen: unknown[] = [];
+    client.subscribe((snap) => {
+      seen.push(snap['roll-flag'].value);
+    });
+    await client.refresh();
+    expect(seen).toEqual([false]);
+  });
+});
+
+describe('createClient variants evaluation', () => {
+  // theme_name buckets: alice → 14, bob → 61 (spec algorithm).
+  const variantFlags: Flag[] = [
+    {
+      key: 'theme_name',
+      type: 'string',
+      value: 'base',
+      variants: [
+        { name: 'A', weight: 30, value: 'azul' },
+        { name: 'B', weight: 70, value: 'verde' },
+      ],
+    },
+  ];
+
+  function makeVariantsFetch(): typeof globalThis.fetch {
+    return async () => makeResponse(200, { success: true, data: { flags: variantFlags } });
+  }
+
+  it('assigns variant values per bucket', async () => {
+    const alice = createClient({ ...baseOptions, fetch: makeVariantsFetch(), user: 'alice' });
+    await alice.refresh();
+    expect(alice.getFlag('theme_name')).toBe('azul'); // bucket 14 → A (0-29)
+
+    const bob = createClient({ ...baseOptions, fetch: makeVariantsFetch(), user: 'bob' });
+    await bob.refresh();
+    expect(bob.getFlag('theme_name')).toBe('verde'); // bucket 61 → B (30-99)
+  });
+
+  it('serves the base value beyond the total weight', async () => {
+    const partial: Flag[] = [
+      {
+        key: 'theme_name',
+        type: 'string',
+        value: 'base',
+        variants: [
+          { name: 'A', weight: 20, value: 'azul' },
+          { name: 'B', weight: 20, value: 'verde' },
+        ],
+      },
+    ];
+    const bob = createClient({
+      ...baseOptions,
+      fetch: async () => makeResponse(200, { success: true, data: { flags: partial } }),
+      user: 'bob',
+    });
+    await bob.refresh();
+    expect(bob.getFlag('theme_name')).toBe('base'); // bucket 61 ≥ 40
+  });
+});

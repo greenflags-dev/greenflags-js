@@ -204,6 +204,21 @@ client.setCoordinates({ latitude: 51.5074, longitude: -0.1278 });
 client.setCoordinates(null); // back to "ignore geofence" for every flag
 ```
 
+### Distance to a geofence
+
+Need to *show* how far the end-user is from a geofence (e.g. "230 m away")? Use `geoDistanceMeters` — the exact great-circle (haversine) calculation the SDK runs internally, exported so you don't have to reimplement it:
+
+```ts
+import { geoDistanceMeters } from '@greenflags/client';
+
+const meters = geoDistanceMeters(
+  { latitude: 40.7128, longitude: -74.006 }, // end-user
+  { latitude: 40.7130, longitude: -74.010 }, // geofence center
+);
+```
+
+Formatting (units, decimals, locale) is left to your app.
+
 ## Types
 
 ```ts
@@ -331,3 +346,14 @@ Same model, other languages:
 - [`greenflags/greenflags-php`](https://packagist.org/packages/greenflags/greenflags-php) — PHP-FPM-safe snapshot cache.
 
 All open source: [github.com/greenflags-dev](https://github.com/greenflags-dev).
+
+## Percentage rollout & variants
+
+Flags can carry a percentage rollout (`rollout: { percentage }`) or weighted variants (`variants: [{ name, weight, value }]`). The SDK resolves them locally and deterministically per user (FNV-1a over `"flagKey:userKey"`, see `docs/rollout-hash-spec.md` in the repo) — the same result as the server's `?user=` resolution.
+
+```js
+const client = createClient({ url, apiToken, user: 'user-123' });
+client.setUser('user-456'); // switch identity at runtime, no network request
+```
+
+Without an explicit user, the SDK generates an anonymous UUID and persists it in `localStorage` (`greenflags:anonymous-id`), so rollouts work for logged-out users. `rolloutBucket(flagKey, userKey)` and `assignVariant(flagKey, userKey, variants)` are exported for debugging.

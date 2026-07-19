@@ -7,11 +7,19 @@ export interface Coordinates {
   longitude: number;
 }
 
+export interface FlagVariant {
+  name: string;
+  weight: number;
+  value: FlagValue;
+}
+
 export interface Flag {
   key: string;
   type: FlagType;
   value: FlagValue;
   geofence?: { latitude: number; longitude: number; radiusMeters: number };
+  rollout?: { percentage: number };
+  variants?: FlagVariant[];
 }
 
 export interface GreenFlagsClientOptions {
@@ -19,6 +27,7 @@ export interface GreenFlagsClientOptions {
   apiToken: string;
   fetch?: typeof globalThis.fetch;
   coordinates?: Coordinates;
+  user?: string;
 }
 
 export class GreenFlagsError extends Error {
@@ -42,6 +51,7 @@ export interface GreenFlagsClient {
   startPolling(intervalMs: number): void;
   stop(): void;
   setCoordinates(coords: Coordinates | null): void;
+  setUser(user: string | null): void;
 }
 
 // Internal — not exported

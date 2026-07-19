@@ -8,9 +8,12 @@ function toRadians(degrees: number): number {
 
 /**
  * Great-circle distance between two coordinates in meters, via the haversine formula.
- * Internal — not part of the public SDK surface.
+ *
+ * This is the exact calculation the SDK runs internally to evaluate geofenced
+ * flags, exposed so consumers can show the live distance to a geofence without
+ * reimplementing it.
  */
-export function haversineMeters(a: Coordinates, b: Coordinates): number {
+export function geoDistanceMeters(a: Coordinates, b: Coordinates): number {
   const phi1 = toRadians(a.latitude);
   const phi2 = toRadians(b.latitude);
   const deltaPhi = toRadians(b.latitude - a.latitude);

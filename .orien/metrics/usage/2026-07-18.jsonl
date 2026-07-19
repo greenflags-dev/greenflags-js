@@ -1,0 +1,2 @@
+{"id":"2026-07-18T02:47:04.302Z-a9f2","timestamp":"2026-07-18T02:47:04.302Z","cwd":"/Users/jonathanbarrero/Documents/26.GreenFlags/sdks/client","runtimeRoot":null,"runName":null,"command":"workflow.audit","status":"nonzero_exit","durationMs":5,"args":[{},"[Command]"],"error":null}
+{"id":"2026-07-18T02:47:09.038Z-7819","timestamp":"2026-07-18T02:47:09.038Z","cwd":"/Users/jonathanbarrero/Documents/26.GreenFlags/sdks/client","runtimeRoot":null,"runName":null,"command":"workflow.audit","status":"nonzero_exit","durationMs":6,"args":[{},"[Command]"],"error":null}
